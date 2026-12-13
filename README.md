@@ -4,9 +4,12 @@
 
 ## Dependencies
 
-**debrief** uses the Ollama API and a local LLM model to write its summaries. Make sure you have Ollama and a local model installed.
+The Rust development toolchain is required for development and compilation. **debrief** uses the Ollama API and a local LLM model to write its summaries. Make sure you have Ollama and a local model installed.
 
 ## Usage
+
+
+
 
 ```
 debrief [-m <model-name>]

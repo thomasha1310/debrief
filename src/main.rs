@@ -37,7 +37,7 @@ fn parse_range(input: &str) -> Result<String, String> {
         return Err("Expected format like 30m, 24h, or 7d".into());
     }
 
-    let (num_str, unit) = input.split_at(input.len() - 2);
+    let (num_str, unit) = input.split_at(input.len() - 1);
     let value: u64 = num_str
         .parse()
         .map_err(|_| format!("Invalid number in range: {input}"))?;
