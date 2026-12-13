@@ -43,7 +43,10 @@ impl<'a> Agent<'a> {
                 eprintln!("[step {step}] Calling Ollama...");
             }
 
-            let response = self.client.chat(&self.messages, &self.tools, NUM_CTX).await?;
+            let response = self
+                .client
+                .chat(&self.messages, &self.tools, NUM_CTX)
+                .await?;
             let assistant_msg = response.message;
             self.messages.push(assistant_msg.clone());
 
@@ -62,6 +65,11 @@ impl<'a> Agent<'a> {
                             &call.function.name,
                             &call.function.arguments,
                         );
+
+                        if self.verbosity >= 2 {
+                            eprintln!("[tool response] {}", output)
+                        }
+
                         self.messages.push(Message {
                             role: "tool".into(),
                             content: output,
