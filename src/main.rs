@@ -3,27 +3,98 @@ mod git;
 mod ollama;
 mod tools;
 
+use agent::Agent;
 use anyhow::Result;
-use clap::Parser;
+use clap::{ArgAction, Parser};
 use git::GitRepo;
 use ollama::OllamaClient;
+use std::io::{self, BufRead, Write};
 
 #[derive(Parser)]
-#[command(name = "debrief", about = "Summarize incoming Git changes using a local Ollama model")]
+#[command(
+    name = "debrief",
+    about = "Summarize incoming Git changes using a local Ollama model"
+)]
 struct Cli {
     #[arg(short, long, default_value = "llama3.2:latest")]
     model: String,
+
+    #[arg(short, long, value_parser = parse_range)]
+    range: Option<String>,
+
+    #[arg(long)]
+    include_self: bool,
+
+    #[arg(short, long, action = ArgAction::Count)]
+    verbose: u8,
+
+    #[arg(long)]
+    no_interactive: bool,
+}
+
+fn parse_range(input: &str) -> Result<String, String> {
+    if input.len() < 2 {
+        return Err("Expected format like 30m, 24h, or 7d".into());
+    }
+
+    let (num_str, unit) = input.split_at(input.len() - 2);
+    let value: u64 = num_str
+        .parse()
+        .map_err(|_| format!("Invalid number in range: {input}"))?;
+
+    if value == 0 {
+        return Err("Range must be greater than 0".into());
+    }
+
+    let unit_word = match unit {
+        "m" => "minutes",
+        "h" => "hours",
+        "d" => "days",
+        _ => return Err(format!("Unsupported unit '{unit}'. Use m, h, or d.")),
+    };
+
+    return Ok(format!("{value} {unit_word} ago"));
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    let repo = GitRepo::new(".");
+    let repo = GitRepo::new(cli.range, cli.include_self);
     repo.fetch()?;
 
     let client = OllamaClient::new("http://localhost:11434", cli.model);
-    let summary = agent::run(&client, &repo).await?;
+    let mut agent = Agent::new(&client, &repo, cli.verbose);
+
+    let summary = agent
+        .ask("What incoming changes were recently made by others?")
+        .await?;
     println!("{summary}");
+
+    if !cli.no_interactive {
+        let stdin = io::stdin();
+        let mut stdout = io::stdout();
+
+        loop {
+            print!("\n> ");
+            stdout.flush()?;
+
+            let mut input = String::new();
+            if stdin.lock().read_line(&mut input)? == 0 {
+                break;
+            }
+
+            let trimmed = input.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if matches!(trimmed, "exit" | "quit" | "/q" | "/bye" | "q") {
+                break;
+            }
+
+            let reply = agent.ask(trimmed).await?;
+            println!("\n{reply}");
+        }
+    }
 
     Ok(())
 }

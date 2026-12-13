@@ -1,23 +1,23 @@
 use anyhow::{Result, bail};
-use std::path::PathBuf;
 use std::process::Command;
 
 const MAX_DIFF_CHARS: usize = 10_000;
 
 pub struct GitRepo {
-    pub path: PathBuf,
+    range: Option<String>,
+    include_self: bool,
 }
 
 impl GitRepo {
-    pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into() }
+    pub fn new(range: Option<String>, include_self: bool) -> Self {
+        Self {
+            range,
+            include_self,
+        }
     }
 
     fn run_git(&self, args: &[&str]) -> Result<String> {
-        let output = Command::new("git")
-            .current_dir(&self.path)
-            .args(args)
-            .output()?;
+        let output = Command::new("git").args(args).output()?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -28,24 +28,49 @@ impl GitRepo {
     }
 
     pub fn fetch(&self) -> Result<()> {
-        self.run_git(&["fetch", "--quiet"])?;
+        if self.range.is_none() {
+            self.run_git(&["fetch", "--quiet"])?;
+        }
         Ok(())
     }
 
     pub fn incoming_log(&self) -> Result<String> {
-        self.run_git(&["fetch", "--quiet"])?;
-        let output = self.run_git(&[
-            "log",
-            "HEAD..@{u}",
-            "--pretty=format:%h | %an | %ar | %s",
-            "--no-merges",
-        ])?;
+        let since_arg = self.range.as_ref().map(|r| format!("--since={r}"));
+        let mut args = vec!["log"];
 
-        if output.trim().is_empty() {
-            Ok("No incoming commits.".into())
+        if let Some(ref since) = since_arg {
+            args.push(since);
         } else {
-            Ok(output)
+            args.push("HEAD..@{u}");
         }
+
+        args.extend(["--pretty=format:%h | %an | %ae | %ar | %s", "--no-merges"]);
+
+        let output = self.run_git(&args)?;
+
+        let my_email = if self.include_self {
+            None
+        } else {
+            self.run_git(&["config", "user.email"])
+                .ok()
+                .map(|e| e.trim().to_string())
+        };
+
+        let filtered: Vec<&str> = output
+            .lines()
+            .filter(|line| {
+                let Some(ref email) = my_email else {
+                    return true;
+                };
+                !line.contains(email)
+            })
+            .collect();
+
+        if filtered.is_empty() {
+            return Ok("No matching commits.".into());
+        }
+
+        Ok(filtered.join("\n"))
     }
 
     pub fn incoming_stat(&self) -> Result<String> {
