@@ -18,7 +18,7 @@ pub fn definitions() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "git_incoming_log",
-                "description": "Lists incoming commits from the remote tracking branch. If there are no incoming commits, then the output is empty.",
+                "description": "Lists incoming commits from the remote tracking branch.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -43,6 +43,35 @@ pub fn definitions() -> Vec<Value> {
                 }
             }
         }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "git_incoming_stat",
+                "description": "Shows a file-level summary of all incoming changes from the remote tracking branch.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            }
+        }),
+        json!({
+            "type": "function",
+            "function": {
+                "name": "git_file_diff",
+                "description": "Shows the combined incoming diff for a single file path.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {
+                            "type": "string",
+                            "description": "Relative file path from git_incoming_stat."
+                        }
+                    },
+                    "required": ["path"]
+                }
+            }
+        }),
     ]
 }
 
@@ -51,11 +80,21 @@ struct CommitDiffArgs {
     hash: String,
 }
 
+#[derive(Deserialize)]
+struct FileDiffArgs {
+    path: String,
+}
+
 pub fn dispatch(name: &str, args: &Value) -> String {
     let result = match name {
         "git_incoming_log" => git_incoming_log(),
         "git_commit_diff" => match serde_json::from_value::<CommitDiffArgs>(args.clone()) {
             Ok(parsed) => git_commit_diff(&parsed.hash),
+            Err(e) => return format!("Invalid arguments: {e}"),
+        },
+        "git_incoming_stat" => git_incoming_stat(),
+        "git_file_diff" => match serde_json::from_value::<FileDiffArgs>(args.clone()) {
+            Ok(parsed) => git_file_diff(&parsed.path),
             Err(e) => return format!("Invalid arguments: {e}"),
         },
         _ => return format!("Unknown tool: {name}"),
@@ -67,19 +106,48 @@ pub fn dispatch(name: &str, args: &Value) -> String {
     }
 }
 
+const MAX_DIFF_CHARS: usize = 10_000;
+
 fn git_incoming_log() -> Result<String> {
     run_git(&["fetch", "--quiet"])?;
-    run_git(&[
+    let output = run_git(&[
         "log",
         "HEAD..@{u}",
         "--pretty=format:%h | %an | %ar | %s",
         "--no-merges",
-    ])
+    ])?;
+
+    if output.trim().is_empty() {
+        Ok("No incoming commits.".into())
+    } else {
+        Ok(output)
+    }
 }
 
-const MAX_DIFF_CHARS: usize = 10_000;
+fn git_incoming_stat() -> Result<String> {
+    let output = run_git(&[
+        "diff",
+        "--stat",
+        "--no-color",
+        "HEAD..@{u}",
+        "--",
+        ".",
+        ":!Cargo.lock",
+        ":!package-lock.json",
+    ])?;
+
+    if output.trim().is_empty() {
+        Ok("No incoming file changes.".into())
+    } else {
+        Ok(truncate(output, MAX_DIFF_CHARS))
+    }
+}
 
 fn git_commit_diff(hash: &str) -> Result<String> {
+    if hash.is_empty() || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        bail!("Invalid commit hash: {hash}")
+    }
+
     let output = run_git(&[
         "show",
         hash,
@@ -100,5 +168,25 @@ fn truncate(s: String, max_chars: usize) -> String {
     match s.char_indices().nth(max_chars) {
         Some((idx, _)) => format!("{}\n... [truncated]", &s[..idx]),
         None => s,
+    }
+}
+
+fn git_file_diff(path: &str) -> Result<String> {
+    if path.trim().is_empty() {
+        bail!("File path cannot be empty.")
+    }
+
+    let output = run_git(&[
+        "diff",
+        "--unified=3",
+        "--no-color",
+        "HEAD..@{u}",
+        "--",
+        path,
+    ])?;
+    if output.trim().is_empty() {
+        Ok(format!("No incoming changes for {path}."))
+    } else {
+        Ok(truncate(output, MAX_DIFF_CHARS))
     }
 }
