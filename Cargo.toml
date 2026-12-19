@@ -2,6 +2,9 @@
 name = "debrief"
 version = "0.1.0"
 edition = "2024"
+description = "Summarize incoming Git changes using a local Ollama model."
+license = "MIT"
+repository = "https://github.com/thomasha1310/debrief"
 
 [[bin]]
 name = "git-debrief"
