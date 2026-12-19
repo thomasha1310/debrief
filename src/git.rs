@@ -16,6 +16,32 @@ impl GitRepo {
         }
     }
 
+    pub fn preflight(&self) -> Result<()> {
+        if self
+            .run_git(&["rev-parse", "--is-inside-work-tree"])
+            .is_err()
+        {
+            bail!("Not inside a Git repository.");
+        }
+
+        if self.range.is_none()
+            && self
+                .run_git(&["rev-parse", "--abbrev-ref", "@{u}"])
+                .is_err()
+        {
+            bail!(
+                "Current branch has no upstream tracking branch. Set one with 'git branch -u <remote>/<branch>' or pass '--range <duration>'."
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn has_changes(&self) -> Result<bool> {
+        let log = self.incoming_log()?;
+        Ok(log != "No matching commits.")
+    }
+
     fn run_git(&self, args: &[&str]) -> Result<String> {
         let output = Command::new("git").args(args).output()?;
 

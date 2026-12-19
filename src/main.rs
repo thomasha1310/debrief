@@ -60,7 +60,13 @@ fn parse_range(input: &str) -> Result<String, String> {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     let repo = GitRepo::new(cli.range, cli.include_self);
+    repo.preflight()?;
     repo.fetch()?;
+
+    if !repo.has_changes()? {
+        println!("Already up to date.");
+        return Ok(());
+    }
 
     let client = OllamaClient::new("http://localhost:11434", cli.model);
     let mut agent = Agent::new(&client, &repo, cli.verbose);
