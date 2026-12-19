@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -71,16 +71,27 @@ impl OllamaClient {
             options: Options { num_ctx },
         };
 
-        let response = self
-            .http
-            .post(url)
-            .json(&payload)
-            .send()
-            .await?
-            .error_for_status()?
-            .json::<ChatResponse>()
-            .await?;
+        let response = match self.http.post(url).json(&payload).send().await {
+            Ok(result) => result,
+            Err(err) if err.is_connect() => {
+                bail!(
+                    "Could not connect to Ollama at {}. Is 'ollama serve' running?",
+                    self.base_url
+                )
+            }
+            Err(err) => return Err(err.into()),
+        };
 
-        Ok(response)
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            bail!(
+                "Model '{}' not found in Ollama. Run 'ollama pull {}' first, or use a model in 'ollama list'.",
+                self.model,
+                self.model
+            );
+        }
+
+        let parsed = response.error_for_status()?.json::<ChatResponse>().await?;
+
+        Ok(parsed)
     }
 }
