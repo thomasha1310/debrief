@@ -66,7 +66,7 @@ async fn main() -> Result<()> {
     let mut agent = Agent::new(&client, &repo, cli.verbose);
 
     let summary = agent
-        .ask("What incoming changes were recently made by others? Do not simply list commit hashes and commit messages. Summarize the substantive changes that were made. Highlight any major breaking changes a developer needs to keep in mind.")
+        .ask("What incoming changes were recently made by others? Lead with a brief high-level summary grouped by impact/area rather than listing every commit verbatim. Use tools such as `git_incoming_log` and `git_commit_diff` selectively when commit messages are vague. Keep interactive follow-up answers concise and grounded in actual diffs.")
         .await?;
     println!("{summary}");
 
