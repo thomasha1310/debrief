@@ -16,19 +16,19 @@ use std::io::{self, BufRead, Write};
     about = "Summarize incoming Git changes using a local Ollama model"
 )]
 struct Cli {
-    #[arg(short, long, default_value = "llama3.2:latest")]
+    #[arg(short, long, default_value = "llama3.2:latest", help = "Ollama model to use; must be installed with 'ollama pull <MODEL>'")]
     model: String,
 
-    #[arg(short, long, value_parser = parse_range)]
+    #[arg(short, long, value_parser = parse_range, help = "Summarize (local) commits within a time range (e.g. 30m, 24h, 7d)")]
     range: Option<String>,
 
-    #[arg(long)]
+    #[arg(long, help = "Include your own commits in the summary")]
     include_self: bool,
 
     #[arg(short, long, action = ArgAction::Count)]
     verbose: u8,
 
-    #[arg(long)]
+    #[arg(long, help = "Print the initial summary and exit without prompting for follow-ups")]
     no_interactive: bool,
 }
 
