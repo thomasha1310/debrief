@@ -53,7 +53,7 @@ fn parse_range(input: &str) -> Result<String, String> {
         _ => return Err(format!("Unsupported unit '{unit}'. Use m, h, or d.")),
     };
 
-    return Ok(format!("{value} {unit_word} ago"));
+    Ok(format!("{value} {unit_word} ago"))
 }
 
 #[tokio::main]
